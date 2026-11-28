@@ -1,0 +1,202 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: CampusSync Round 1 MVP resources
+Parameters:
+  CognitoDomainPrefix:
+    Type: String
+    Description: Globally unique Cognito hosted UI domain prefix.
+  CallbackUrl:
+    Type: String
+    Default: http://localhost:5173/
+  LogoutUrl:
+    Type: String
+    Default: http://localhost:5173/
+  GoogleOAuthClientId:
+    Type: String
+    Default: ""
+    Description: Optional Google OAuth client ID for Cognito federation.
+  GoogleOAuthClientSecret:
+    Type: String
+    Default: ""
+    NoEcho: true
+    Description: Optional Google OAuth client secret for Cognito federation.
+Conditions:
+  HasGoogleProvider: !And
+    - !Not
+      - !Equals
+        - !Ref GoogleOAuthClientId
+        - ""
+    - !Not
+      - !Equals
+        - !Ref GoogleOAuthClientSecret
+        - ""
+Resources:
+  CampusSyncTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: CampusSync
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+  CampusSyncUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: CampusSyncStudents
+      UsernameAttributes:
+        - email
+      AutoVerifiedAttributes:
+        - email
+      Schema:
+        - Name: college
+          AttributeDataType: String
+          Mutable: true
+          Required: false
+          StringAttributeConstraints:
+            MinLength: "1"
+            MaxLength: "160"
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+          RequireUppercase: true
+          TemporaryPasswordValidityDays: 3
+      MfaConfiguration: OPTIONAL
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+  CampusSyncGoogleIdentityProvider:
+    Type: AWS::Cognito::UserPoolIdentityProvider
+    Condition: HasGoogleProvider
+    Properties:
+      ProviderName: Google
+      ProviderType: Google
+      UserPoolId: !Ref CampusSyncUserPool
+      ProviderDetails:
+        client_id: !Ref GoogleOAuthClientId
+        client_secret: !Ref GoogleOAuthClientSecret
+        authorize_scopes: openid email profile
+      AttributeMapping:
+        email: email
+        email_verified: email_verified
+        name: name
+  CampusSyncUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: CampusSyncPublicClient
+      UserPoolId: !Ref CampusSyncUserPool
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      ExplicitAuthFlows:
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+        - ALLOW_USER_SRP_AUTH
+      ReadAttributes:
+        - email
+        - name
+        - custom:college
+      WriteAttributes:
+        - email
+        - name
+        - custom:college
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows:
+        - code
+      AllowedOAuthScopes:
+        - openid
+        - email
+        - profile
+        - aws.cognito.signin.user.admin
+      SupportedIdentityProviders:
+        - COGNITO
+      CallbackURLs:
+        - !Ref CallbackUrl
+      LogoutURLs:
+        - !Ref LogoutUrl
+  CampusSyncUserPoolClientWithGoogle:
+    Type: AWS::Cognito::UserPoolClient
+    Condition: HasGoogleProvider
+    DependsOn:
+      - CampusSyncGoogleIdentityProvider
+    Properties:
+      ClientName: CampusSyncPublicClientWithGoogle
+      UserPoolId: !Ref CampusSyncUserPool
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      ExplicitAuthFlows:
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+        - ALLOW_USER_SRP_AUTH
+      ReadAttributes:
+        - email
+        - name
+        - custom:college
+      WriteAttributes:
+        - email
+        - name
+        - custom:college
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows:
+        - code
+      AllowedOAuthScopes:
+        - openid
+        - email
+        - profile
+        - aws.cognito.signin.user.admin
+      SupportedIdentityProviders:
+        - COGNITO
+        - Google
+      CallbackURLs:
+        - !Ref CallbackUrl
+      LogoutURLs:
+        - !Ref LogoutUrl
+  CampusSyncUserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !Ref CognitoDomainPrefix
+      UserPoolId: !Ref CampusSyncUserPool
+  CampusSyncUploads:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+Outputs:
+  DynamoTableName:
+    Value: !Ref CampusSyncTable
+  CognitoUserPoolId:
+    Value: !Ref CampusSyncUserPool
+  CognitoClientId:
+    Value: !If
+      - HasGoogleProvider
+      - !Ref CampusSyncUserPoolClientWithGoogle
+      - !Ref CampusSyncUserPoolClient
+  CognitoHostedUiDomain:
+    Value: !Sub "https://${CognitoDomainPrefix}.auth.${AWS::Region}.amazoncognito.com"
+  UploadsBucketName:
+    Value: !Ref CampusSyncUploads
