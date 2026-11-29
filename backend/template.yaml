@@ -255,6 +255,44 @@ Resources:
           - Name: VITE_COGNITO_CLIENT_ID
             Value: !Ref CampusSyncUserPoolClient
       TimeoutInMinutes: 20
+  CampusSyncGitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+  CampusSyncGitHubActionsBuildRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: CampusSyncGitHubActionsBuildRole
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref CampusSyncGitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: repo:Harshaaa9/CampusSync:ref:refs/heads/main
+      Policies:
+        - PolicyName: CampusSyncEcrImagePush
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ecr:GetAuthorizationToken
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:CompleteLayerUpload
+                  - ecr:InitiateLayerUpload
+                  - ecr:PutImage
+                  - ecr:UploadLayerPart
+                Resource: !GetAtt CampusSyncImageRepository.Arn
   CampusSyncTaskRole:
     Type: AWS::IAM::Role
     Properties:
@@ -302,5 +340,7 @@ Outputs:
     Value: !GetAtt CampusSyncImageRepository.RepositoryUri
   BuildProjectName:
     Value: !Ref CampusSyncBuildProject
+  GitHubActionsRoleArn:
+    Value: !GetAtt CampusSyncGitHubActionsBuildRole.Arn
   TaskRoleArn:
     Value: !GetAtt CampusSyncTaskRole.Arn
