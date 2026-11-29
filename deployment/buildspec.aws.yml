@@ -1,0 +1,11 @@
+version: 0.2
+
+phases:
+  pre_build:
+    commands:
+      - aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "${ECR_REPOSITORY_URI%%/*}"
+  build:
+    commands:
+      - docker build --build-arg VITE_COGNITO_REGION="$VITE_COGNITO_REGION" --build-arg VITE_COGNITO_CLIENT_ID="$VITE_COGNITO_CLIENT_ID" --tag "$ECR_REPOSITORY_URI:$(printf '%s' "$CODEBUILD_RESOLVED_SOURCE_VERSION" | cut -c 1-12)" --tag "$ECR_REPOSITORY_URI:latest" .
+      - docker push "$ECR_REPOSITORY_URI:$(printf '%s' "$CODEBUILD_RESOLVED_SOURCE_VERSION" | cut -c 1-12)"
+      - docker push "$ECR_REPOSITORY_URI:latest"

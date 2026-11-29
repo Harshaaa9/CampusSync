@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: CampusSync Round 1 MVP resources
+Description: CampusSync application resources and container build project
 Parameters:
   CognitoDomainPrefix:
     Type: String
@@ -186,6 +186,104 @@ Resources:
               SSEAlgorithm: AES256
       VersioningConfiguration:
         Status: Enabled
+  CampusSyncImageRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      ImageTagMutability: MUTABLE
+      RepositoryName: campussync
+  CampusSyncBuildRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: codebuild.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: CampusSyncImageBuild
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/codebuild/CampusSyncBuild:*"
+              - Effect: Allow
+                Action:
+                  - ecr:GetAuthorizationToken
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:CompleteLayerUpload
+                  - ecr:InitiateLayerUpload
+                  - ecr:PutImage
+                  - ecr:UploadLayerPart
+                Resource: !GetAtt CampusSyncImageRepository.Arn
+  CampusSyncBuildProject:
+    Type: AWS::CodeBuild::Project
+    Properties:
+      Name: CampusSyncBuild
+      ServiceRole: !GetAtt CampusSyncBuildRole.Arn
+      Source:
+        Type: GITHUB
+        Location: https://github.com/Harshaaa9/CampusSync.git
+        BuildSpec: deployment/buildspec.aws.yml
+        GitCloneDepth: 1
+      SourceVersion: main
+      Artifacts:
+        Type: NO_ARTIFACTS
+      Environment:
+        ComputeType: BUILD_GENERAL1_SMALL
+        Image: aws/codebuild/standard:7.0
+        Type: LINUX_CONTAINER
+        PrivilegedMode: true
+        EnvironmentVariables:
+          - Name: ECR_REPOSITORY_URI
+            Value: !GetAtt CampusSyncImageRepository.RepositoryUri
+          - Name: VITE_COGNITO_REGION
+            Value: !Ref AWS::Region
+          - Name: VITE_COGNITO_CLIENT_ID
+            Value: !Ref CampusSyncUserPoolClient
+      TimeoutInMinutes: 20
+  CampusSyncTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: CampusSyncRuntimeAccess
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:DeleteItem
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                Resource:
+                  - !GetAtt CampusSyncTable.Arn
+                  - !Sub "${CampusSyncTable.Arn}/index/*"
+              - Effect: Allow
+                Action:
+                  - cognito-idp:GetUser
+                Resource: "*"
 Outputs:
   DynamoTableName:
     Value: !Ref CampusSyncTable
@@ -200,3 +298,9 @@ Outputs:
     Value: !Sub "https://${CognitoDomainPrefix}.auth.${AWS::Region}.amazoncognito.com"
   UploadsBucketName:
     Value: !Ref CampusSyncUploads
+  ImageRepositoryUri:
+    Value: !GetAtt CampusSyncImageRepository.RepositoryUri
+  BuildProjectName:
+    Value: !Ref CampusSyncBuildProject
+  TaskRoleArn:
+    Value: !GetAtt CampusSyncTaskRole.Arn
