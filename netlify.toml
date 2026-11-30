@@ -1,0 +1,10 @@
+[build]
+  # The deployable app (TanStack Start + Vite, npm) lives in frontend/.
+  base = "frontend"
+  command = "npm run build"
+  # Relative to base. Client assets go here; the SSR server is bundled into a
+  # Netlify Function by @netlify/vite-plugin-tanstack-start.
+  publish = "dist/client"
+
+[build.environment]
+  NODE_VERSION = "24"
