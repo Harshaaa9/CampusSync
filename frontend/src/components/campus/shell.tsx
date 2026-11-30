@@ -397,7 +397,18 @@ export function CampusShell({ children }: { children: ReactNode }) {
                 {apiError}
               </p>
             )}
-            {signedInStudent && profileStatus !== "ready" ? (
+            {signedInStudent && profileStatus === "error" && (
+              <div
+                className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4 text-sm"
+                role="alert"
+              >
+                <span>Your student profile could not be loaded: {profileError}</span>
+                <Button variant="outline" onClick={() => setProfileRetry((attempt) => attempt + 1)}>
+                  Try again
+                </Button>
+              </div>
+            )}
+            {signedInStudent && profileStatus !== "ready" && profileStatus !== "error" ? (
               profileStatus === "needs-setup" ? (
                 <StudentProfileSetup
                   student={signedInStudent}
@@ -406,20 +417,6 @@ export function CampusShell({ children }: { children: ReactNode }) {
                     setProfileStatus("ready");
                   }}
                 />
-              ) : profileStatus === "error" ? (
-                <section
-                  className="mx-auto w-full max-w-xl rounded-2xl border bg-card p-6"
-                  role="alert"
-                >
-                  <h1 className="text-xl font-semibold">We couldn’t load your student profile</h1>
-                  <p className="mt-2 text-sm leading-6 text-muted-foreground">{profileError}</p>
-                  <Button
-                    className="mt-5"
-                    onClick={() => setProfileRetry((attempt) => attempt + 1)}
-                  >
-                    Try again
-                  </Button>
-                </section>
               ) : (
                 <p
                   className="rounded-lg border bg-card p-5 text-sm text-muted-foreground"

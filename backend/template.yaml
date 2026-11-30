@@ -275,8 +275,7 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-              StringEqualsIgnoreCase:
-                token.actions.githubusercontent.com:sub: repo:Harshaaa9/CampusSync:ref:refs/heads/main
+                token.actions.githubusercontent.com:sub: repo:Harshaaa9@306845632/CampusSync@1476687326:ref:refs/heads/main
       Policies:
         - PolicyName: CampusSyncEcrImagePush
           PolicyDocument:
